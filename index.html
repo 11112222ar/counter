@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>العدّاد</title>
+<style>
+:root{--bg:#eef3f1;--ink:#12332b;--muted:#4d6b62;--accent:#1f7a5c;--accent-press:#165a44;--on-accent:#fff;--line:#9bb8ae;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1c18;--ink:#e6f2ee;--muted:#9bbdb1;--accent:#3fb98f;--accent-press:#2f9a76;--on-accent:#08201a;--line:#3b5a50;color-scheme:dark}}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5rem;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box}
+#count{font-size:clamp(6rem,30vw,12rem);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#count.bump{animation:bump .18s ease-out}
+@keyframes bump{50%{transform:scale(1.12)}}
+.row{display:flex;gap:.8rem;flex-wrap:wrap;justify-content:center}
+button{font:inherit;font-weight:700;cursor:pointer;border-radius:999px;transition:transform .1s,background .15s}
+#btn{font-size:1.6rem;background:var(--accent);color:var(--on-accent);border:0;padding:.9rem 3rem}
+#btn:hover{background:var(--accent-press)}
+#reset{font-size:1.1rem;background:transparent;color:var(--ink);border:2px solid var(--line);padding:.6rem 1.6rem}
+#reset.armed{border-color:var(--accent);color:var(--accent)}
+button:active{transform:scale(.95)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+#note{margin:0;min-height:1.4em;color:var(--muted);font-size:.95rem;text-align:center;padding:0 1rem}
+@media (prefers-reduced-motion:reduce){#count.bump{animation:none}}
+</style>
+</head>
+<body>
+<div id="count" aria-live="polite">0</div>
+<div class="row">
+  <button id="btn" type="button">اضغط</button>
+  <button id="reset" type="button">تصفير</button>
+</div>
+<p id="note">بيحمّل…</p>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, onSnapshot, setDoc, updateDoc, increment }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* ===== الصق هنا إعدادات مشروع Firebase بتاعك ===== */
+const firebaseConfig = {
+  apiKey: "AIzaSyBb8JxwcElB7oCyCqx4ejkoOCn_0753yh8",
+  authDomain: "button-43056.firebaseapp.com",
+  projectId: "button-43056",
+  appId: "1:336916888812:web:d0b127a3e0a1a24a1a39c9"
+};
+/* ================================================== */
+
+const countEl = document.getElementById("count");
+const noteEl = document.getElementById("note");
+const btn = document.getElementById("btn");
+const resetBtn = document.getElementById("reset");
+
+if (firebaseConfig.apiKey.startsWith("PASTE")) {
+  noteEl.textContent = "لازم تلصق إعدادات Firebase في الملف الأول.";
+  btn.disabled = resetBtn.disabled = true;
+} else {
+  const app = initializeApp(firebaseConfig);
+  const ref = doc(getFirestore(app), "counters", "main");
+  let exists = false, shown = null;
+
+  const timer = setTimeout(() => {
+    noteEl.textContent = "مش قادر أوصل للعدّاد دلوقتي، الرقم ممكن يكون قديم.";
+  }, 10000);
+
+  onSnapshot(ref, (snap) => {
+    clearTimeout(timer);
+    exists = snap.exists();
+    const v = exists && typeof snap.data().value === "number" ? snap.data().value : 0;
+    if (v !== shown) {
+      countEl.textContent = v;
+      if (shown !== null) {
+        countEl.classList.remove("bump"); void countEl.offsetWidth; countEl.classList.add("bump");
+      }
+      shown = v;
+    }
+    noteEl.textContent = "العدّاد مشترك مع كل اللي فاتحين الصفحة.";
+  }, () => { noteEl.textContent = "حصلت مشكلة في الاتصال بالعدّاد."; });
+
+  btn.addEventListener("click", async () => {
+    try {
+      if (!exists) { await setDoc(ref, { value: 0 }); exists = true; }
+      await updateDoc(ref, { value: increment(1) });
+    } catch (e) { noteEl.textContent = "مقدرتش أسجّل الضغطة. جرّب تاني."; }
+  });
+
+  let armTimer = null;
+  const disarm = () => { clearTimeout(armTimer); resetBtn.classList.remove("armed"); resetBtn.textContent = "تصفير"; };
+  resetBtn.addEventListener("click", async () => {
+    if (!resetBtn.classList.contains("armed")) {
+      resetBtn.classList.add("armed");
+      resetBtn.textContent = "اضغط تاني للتأكيد";
+      armTimer = setTimeout(disarm, 3000);
+      return;
+    }
+    disarm();
+    try {
+      if (!exists) await setDoc(ref, { value: 0 });
+      else await updateDoc(ref, { value: 0 });
+    } catch (e) { noteEl.textContent = "مقدرتش أصفّر. جرّب تاني."; }
+  });
+}
+</script>
+</body>
+</html>
